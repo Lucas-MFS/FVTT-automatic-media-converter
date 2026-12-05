@@ -1,0 +1,3 @@
+# Releases are distributed as GitHub assets, not source files.
+dist/*.zip
+.release-tools/

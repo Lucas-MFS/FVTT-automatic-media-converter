@@ -37,9 +37,15 @@ async function audioToOgg(file, bitrate) {
   const decoded = await decoder.decodeAudioData(await file.arrayBuffer());
   if (decoded.numberOfChannels > 2) throw new Error("audioChannels");
   const channels = decoded.numberOfChannels;
+  // Chromium encodes raw Opus packets and supplies OpusHead metadata, but
+  // explicitly rejects format: "ogg". Our muxer creates the Ogg container.
   const config = {codec: "opus", sampleRate: 48000, numberOfChannels: channels,
-    bitrate: bitrate * 1000, opus: {format: "ogg", frameDuration: 20000}};
-  if (!(await AudioEncoder.isConfigSupported(config)).supported) throw new Error("audioUnsupported");
+    bitrate: bitrate * 1000, opus: {format: "opus", frameDuration: 20000}};
+  try {
+    if (!(await AudioEncoder.isConfigSupported(config)).supported) throw new Error("audioUnsupported");
+  } catch (error) {
+    throw new Error("audioUnsupported", {cause: error});
+  }
   const frames = Math.ceil(decoded.duration * 48000);
   const context = new OfflineAudioContext(channels, frames, 48000);
   const source = context.createBufferSource();

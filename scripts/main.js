@@ -7,22 +7,30 @@ export function wrapUpload(original, convert = convertFile) {
     if (!game.settings.get(MODULE_ID, "enabled") || !mediaKind(file)) {
       return original.call(this, source, path, file, body, options);
     }
-    let converted;
+    let notice = ui.notifications.info(game.i18n.localize("AMC.processing"), {permanent: true});
     try {
-      converted = await convert(file, {
-        quality: game.settings.get(MODULE_ID, "quality"),
-        bitrate: game.settings.get(MODULE_ID, "bitrate"),
-        maxSize: game.settings.get(MODULE_ID, "maxSize")
-      });
-    } catch (error) {
-      console.error(`${MODULE_ID} | Conversion failed`, error);
-      const key = `AMC.errors.${error.message}`;
-      const reason = game.i18n.has(key) ? game.i18n.localize(key) : game.i18n.localize("AMC.errors.generic");
-      ui.notifications.error(game.i18n.format("AMC.failed", {name: file.name, reason}));
-      throw error;
+      let converted;
+      try {
+        converted = await convert(file, {
+          quality: game.settings.get(MODULE_ID, "quality"),
+          bitrate: game.settings.get(MODULE_ID, "bitrate"),
+          maxSize: game.settings.get(MODULE_ID, "maxSize")
+        });
+      } catch (error) {
+        console.error(`${MODULE_ID} | Conversion failed`, error);
+        const key = `AMC.errors.${error.message}`;
+        const reason = game.i18n.has(key) ? game.i18n.localize(key) : game.i18n.localize("AMC.errors.generic");
+        ui.notifications.error(game.i18n.format("AMC.failed", {name: file.name, reason}));
+        throw error;
+      }
+      ui.notifications.remove(notice);
+      notice = ui.notifications.info(game.i18n.localize("AMC.uploading"), {permanent: true});
+      // Await the upload so its notice remains visible until completion.
+      // Upload errors belong to Foundry; never retry with the original file.
+      return await original.call(this, source, path, converted, body, options);
+    } finally {
+      ui.notifications.remove(notice);
     }
-    // Upload errors belong to Foundry; never retry with the original file.
-    return original.call(this, source, path, converted, body, options);
   };
 }
 

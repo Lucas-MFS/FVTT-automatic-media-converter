@@ -1,1 +1,1 @@
-{"name":"automatic-media-converter","private":true,"type":"module","scripts":{"test":"node --test"}}
+{"name":"automatic-media-converter","private":true,"type":"module","license":"MIT","author":"Lucas M","scripts":{"test":"node --test"}}

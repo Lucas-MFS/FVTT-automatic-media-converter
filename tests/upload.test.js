@@ -5,7 +5,15 @@ import {oggPage, crc32} from '../scripts/ogg.js';
 globalThis.Hooks = {once() {}};
 const {wrapUpload} = await import('../scripts/main.js');
 globalThis.game = {settings: {get: (_, k) => ({enabled: true, quality: .85, bitrate: 128, maxSize: 100})[k]}, i18n: {has: () => false, localize: x => x, format: x => x}};
-globalThis.ui = {notifications: {error() {}}};
+const notices = new Set();
+globalThis.ui = {notifications: {
+  error() {},
+  info(message, options) {
+    assert.equal(options.permanent, true);
+    const notice = {message}; notices.add(notice); return notice;
+  },
+  remove(notice) { notices.delete(notice); }
+}};
 test('classifies media and names', () => {
   assert.equal(mediaKind({name: 'a.JPG', type: ''}), 'image');
   assert.equal(mediaKind({name: 'a.mp3', type: ''}), 'audio');
@@ -23,12 +31,29 @@ test('conversion failure blocks original', async () => {
   const upload = wrapUpload(() => {calls++;}, async () => {throw new Error('sizeLimit');});
   await assert.rejects(upload('data', '', new File(['x'], 'a.png')), /sizeLimit/);
   assert.equal(calls, 0);
+  assert.equal(notices.size, 0);
 });
 test('upload failure does not retry', async () => {
   let calls = 0;
   const upload = wrapUpload(() => {calls++; throw new Error('network');}, async f => f);
   await assert.rejects(upload('data', '', new File(['x'], 'a.png')), /network/);
   assert.equal(calls, 1);
+  assert.equal(notices.size, 0);
+});
+test('persistent notice covers conversion and pending upload, then disappears', async () => {
+  let finishConversion, finishUpload;
+  const conversion = new Promise(resolve => {finishConversion = resolve;});
+  const uploading = new Promise(resolve => {finishUpload = resolve;});
+  const file = new File(['x'], 'a.wav');
+  const upload = wrapUpload(() => uploading, () => conversion);
+  const result = upload('data', '', file);
+  assert.deepEqual([...notices].map(n => n.message), ['AMC.processing']);
+  finishConversion(new File(['ogg'], 'a.ogg'));
+  await Promise.resolve();
+  assert.deepEqual([...notices].map(n => n.message), ['AMC.uploading']);
+  finishUpload({path: 'a.ogg'});
+  assert.deepEqual(await result, {path: 'a.ogg'});
+  assert.equal(notices.size, 0);
 });
 test('converted files pass through and size limits block media', async () => {
   const f = new File(['x'], 'a.ogg');
